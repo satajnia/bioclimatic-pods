@@ -1,0 +1,1315 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Biomimetic Pod Habitat Network — Ecosistema Urbano Modular (Escala 1:1)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script>
+    if (typeof THREE === 'undefined') {
+      document.write('<script src="https://unpkg.com/three@0.128.0/build/three.min.js"><\/script>');
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070d19; user-select: none; }
+    #canvas-container { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.3); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+
+    /* Custom Range Sliders */
+    input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; height: 15px; width: 15px; border-radius: 50%;
+      background: #38bdf8; cursor: pointer; margin-top: -5.5px; box-shadow: 0 0 10px rgba(56,189,248,0.85);
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%; height: 4px; cursor: pointer; background: rgba(148,163,184,0.3); border-radius: 9999px;
+    }
+
+    /* Projected 3D Labels */
+    .tag-3d {
+      position: absolute; transform: translate(-50%, -50%);
+      background: rgba(10, 18, 34, 0.86); backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.45); color: #f8fafc;
+      padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 600;
+      pointer-events: none; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+      transition: opacity 0.2s ease;
+    }
+    .tag-3d span { color: #38bdf8; font-weight: 700; }
+
+    /* Touch D-pad */
+    .dpad-btn {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      font-weight: bold; touch-action: manipulation;
+    }
+    .dpad-btn:active { background: rgba(56, 189, 248, 0.55); border-color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- WebGL Fallback -->
+  <div id="webgl-error" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-6 text-center text-white">
+    <div class="max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl p-6 shadow-2xl">
+      <h2 class="text-lg font-bold text-rose-400 mb-2">Motor WebGL no disponible</h2>
+      <p class="text-sm text-slate-300">Activa la aceleración por hardware en tu navegador o abre este enlace en un dispositivo compatible con WebGL.</p>
+    </div>
+  </div>
+
+  <!-- Top Header & Camera Presets -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 pointer-events-none">
+    <div class="bg-slate-900/85 backdrop-blur-xl border border-slate-700/75 rounded-2xl px-4 py-2.5 shadow-2xl pointer-events-auto flex items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">Biomimetic Pod Habitat Network</h1>
+          <span class="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/30 px-2 py-0.5 rounded-full">Escala 1:1 (1u = 1m)</span>
+        </div>
+        <p class="text-[11px] text-slate-300 mt-0.5">4 Ovoides Tangentes (96m × 48m) • Rampa Exterior Aterrazada • Muros Policromáticos 1.5m • LED Estructural</p>
+      </div>
+      <button id="btn-toggle-panel" class="sm:hidden bg-slate-800 text-slate-200 text-xs px-3 py-1.5 rounded-xl border border-slate-600">Controles</button>
+    </div>
+
+    <!-- Navigation Presets -->
+    <nav class="flex flex-wrap items-center gap-1.5 bg-slate-900/85 backdrop-blur-xl border border-slate-700/75 rounded-2xl p-1.5 shadow-2xl pointer-events-auto">
+      <button data-view="overview" class="view-btn bg-sky-600 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition">Vista General 4 Biomas</button>
+      <button data-view="rock" class="view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition">1. Roca (Residencial)</button>
+      <button data-view="sand" class="view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition">2. Arena (Servicios)</button>
+      <button data-view="lake" class="view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition">3. Lago (Residencial)</button>
+      <button data-view="sea" class="view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition">4. Mar (Desalinizadora)</button>
+      <button data-view="tangent" class="view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition">Hueco Tangente</button>
+      <button data-view="walk" class="view-btn bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition">🚶 Paseo 1.70m</button>
+    </nav>
+  </header>
+
+  <!-- Right Interactive Control Panel -->
+  <aside id="control-panel" class="fixed bottom-3 left-3 right-3 sm:top-20 sm:bottom-auto sm:left-auto sm:right-3 sm:w-80 max-h-[62vh] sm:max-h-[calc(100vh-6rem)] overflow-y-auto z-20 bg-slate-900/88 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-3.5 shadow-2xl text-xs text-slate-200 space-y-3.5">
+    
+    <!-- 1. Iluminación LED Estructural & Ambiente -->
+    <div class="space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-slate-300 uppercase tracking-wider text-[11px]">1. Ambiente & LED Estructural</span>
+        <span class="text-[10px] text-sky-400 font-medium">Suelo ↕ Techo</span>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <button data-time="day" class="time-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-2 rounded-xl border border-slate-700 font-medium transition">☀️ Día Solar</button>
+        <button data-time="sunset" class="time-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-2 rounded-xl border border-slate-700 font-medium transition">🌅 Atardecer</button>
+        <button data-time="night" class="time-btn bg-indigo-600 text-white py-1.5 px-2 rounded-xl border border-indigo-400/50 font-semibold transition">✨ Noche LED</button>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <label for="led-palette" class="text-[11px] text-slate-400 shrink-0">Paleta LED:</label>
+        <select id="led-palette" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-400">
+          <option value="biome">Bioma Signature (4 Tonos)</option>
+          <option value="aurora">Aurora Verde / Cian</option>
+          <option value="amber">Ámbar Cálido / Coral</option>
+          <option value="dynamic">Espectro Dinámico Vivo</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 2. Muros Deslizantes Policromáticos (1.2m - 1.5m) -->
+    <div class="pt-2.5 border-t border-slate-800 space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-slate-300 uppercase tracking-wider text-[11px]">2. Muros Policromáticos (1.5m)</span>
+        <span id="wall-state-lbl" class="font-mono text-amber-300 text-[11px]">Abiertos 65%</span>
+      </div>
+      <input id="wall-slider" type="range" min="0" max="100" value="65" />
+      <div class="flex gap-1.5">
+        <button id="btn-walls-toggle" class="w-full bg-amber-600/90 hover:bg-amber-500 text-white font-semibold py-1.5 px-2.5 rounded-xl transition">
+          Alternar Apertura Muros Deslizantes
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. Corte Transversal (Sección) -->
+    <div class="pt-2.5 border-t border-slate-800 space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-slate-300 uppercase tracking-wider text-[11px]">3. Corte Transversal (Sección)</span>
+        <span id="slice-lbl" class="font-mono text-sky-400 text-[11px]">Cerrado</span>
+      </div>
+      <input id="slice-slider" type="range" min="0" max="100" value="0" />
+    </div>
+
+    <!-- 4. Interruptores de Sistemas & IA -->
+    <div class="pt-2.5 border-t border-slate-800 space-y-2">
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="flex items-center gap-2 bg-slate-800/75 p-2 rounded-xl border border-slate-700/70 cursor-pointer">
+          <input id="chk-led" type="checkbox" checked class="accent-sky-400" />
+          <span>LED Estructural</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-800/75 p-2 rounded-xl border border-slate-700/70 cursor-pointer">
+          <input id="chk-water" type="checkbox" checked class="accent-sky-400" />
+          <span>Ciclo del Agua</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-800/75 p-2 rounded-xl border border-slate-700/70 cursor-pointer">
+          <input id="chk-shell" type="checkbox" checked class="accent-sky-400" />
+          <span>Cáscara ETFE</span>
+        </label>
+        <label class="flex items-center gap-2 bg-slate-800/75 p-2 rounded-xl border border-slate-700/70 cursor-pointer">
+          <input id="chk-labels" type="checkbox" checked class="accent-sky-400" />
+          <span>Cotas 3D</span>
+        </label>
+      </div>
+
+      <button id="btn-ai-fault" class="w-full bg-rose-600/85 hover:bg-rose-500 text-white font-semibold py-2 px-3 rounded-xl border border-rose-400/40 transition flex items-center justify-center gap-1.5 shadow">
+        <span>⚠️ Simular Fallo de Panel IA</span>
+      </button>
+      <p id="ai-status" class="text-[11px] text-emerald-300 bg-slate-950/60 border border-slate-800 rounded-xl px-2.5 py-1.5 leading-snug">
+        IA Activa: 4 pods sincronizados. Desalinizadora marina alimentando circuito cerrado y estanque de carpas.
+      </p>
+    </div>
+
+    <!-- 5. Ficha Dinámica de Bioma -->
+    <div class="bg-slate-800/85 border border-slate-700 rounded-xl p-2.5 space-y-1">
+      <div id="info-title" class="font-bold text-sky-300 text-xs">Red de 4 Biomas en Transición Continua</div>
+      <p id="info-desc" class="text-[11px] text-slate-300 leading-snug">
+        Crecimiento horizontal desde la base: Roca (micropilotes), Arena (losa flotante), Lago (pilotes lacustres) y Mar (desalinizadora + plataforma oceánica).
+      </p>
+    </div>
+  </aside>
+
+  <!-- Compact Architectural Metrics Badge (Bottom Left) -->
+  <div id="metrics-badge" class="hidden sm:flex fixed bottom-3 left-3 z-20 bg-slate-900/85 backdrop-blur-xl border border-slate-700/80 rounded-2xl px-4 py-2.5 text-[11px] text-slate-200 items-center gap-4 shadow-2xl">
+    <div><span class="text-slate-400 block text-[10px]">CAPACIDAD</span><strong class="text-white">200 Viv/Pod (800 Total)</strong></div>
+    <div class="h-6 w-px bg-slate-700"></div>
+    <div><span class="text-slate-400 block text-[10px]">ENVOLVENTE</span><strong class="text-sky-300">96m Ø × 48m Alto</strong></div>
+    <div class="h-6 w-px bg-slate-700"></div>
+    <div><span class="text-slate-400 block text-[10px]">OPERACIÓN</span><strong class="text-emerald-300">≤10% Personal</strong></div>
+    <div class="h-6 w-px bg-slate-700"></div>
+    <div><span class="text-slate-400 block text-[10px]">HÍDRICO</span><strong class="text-cyan-300">Ciclo Cerrado + Carpas</strong></div>
+  </div>
+
+  <!-- Pedestrian Walk Mode HUD -->
+  <div id="walk-hud" class="hidden fixed bottom-3 left-3 z-20 flex flex-col gap-2">
+    <div class="bg-slate-900/90 backdrop-blur-xl border border-emerald-500/40 rounded-2xl p-3 text-xs text-slate-200 max-w-xs shadow-2xl">
+      <div class="font-bold text-emerald-400 mb-0.5">🚶 Modo Paseo Escala Humana (1.70 m)</div>
+      <p class="text-[11px] text-slate-300">Usa <b>WASD</b> o <b>Flechas</b> para caminar junto al avatar (1.75m) y los muros policromáticos (1.5m). Arrastra para mirar.</p>
+    </div>
+    <div class="grid grid-cols-3 gap-1.5 w-32 h-20 sm:hidden">
+      <div></div><button id="pad-up" class="dpad-btn">▲</button><div></div>
+      <button id="pad-left" class="dpad-btn">◀</button><button id="pad-down" class="dpad-btn">▼</button><button id="pad-right" class="dpad-btn">▶</button>
+    </div>
+  </div>
+
+  <script>
+    window.onload = function () {
+      const container = document.getElementById('canvas-container');
+      if (typeof THREE === 'undefined') {
+        document.getElementById('webgl-error').classList.remove('hidden');
+        return;
+      }
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      } catch (e) {
+        document.getElementById('webgl-error').classList.remove('hidden');
+        return;
+      }
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.localClippingEnabled = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      // =========================================================================
+      // 1. SCENE, CAMERA & LIGHTING ENVIRONMENT
+      // =========================================================================
+      const scene = new THREE.Scene();
+      const skyColorNight = new THREE.Color(0x060b16);
+      const skyColorSunset = new THREE.Color(0x2d1832);
+      const skyColorDay = new THREE.Color(0x7dd3fc);
+      scene.background = skyColorNight.clone();
+      scene.fog = new THREE.FogExp2(0x060b16, 0.0012);
+
+      const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.4, 1500);
+
+      // Cross-section clipping plane along Z
+      const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 65);
+      const clipList = [clipPlane];
+
+      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.55);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.45);
+      sunLight.position.set(140, 210, 150);
+      scene.add(sunLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.4);
+      rimLight.position.set(-160, 80, -120);
+      scene.add(rimLight);
+
+      // =========================================================================
+      // 2. ARCHITECTURAL METRIC CONSTANTS (1 UNIT = 1 METER)
+      // =========================================================================
+      const M = {
+        POD_R: 48.0,          // 96m diameter
+        POD_H: 48.0,          // 48m height
+        SPACING: 96.0,        // Exact tangential spacing (2 * POD_R)
+        LAKE_R: 19.0,         // 38m central bio-polishing pond diameter
+        RAMP_W: 8.0,          // 8m outward terraced green boulevard ramp
+        FLOOR_H: 3.2,         // 3.2m floor-to-floor height
+        WALL_H: 2.35,         // Polychromatic sliding wall height
+        WALL_W: 1.45,         // 1.2m - 1.5m sliding wall module width
+        TURNS: 5              // 5 spiral turns = 200 units per pod
+      };
+
+      const BIOMES = [
+        {
+          key: 'rock',
+          x: -144,
+          type: 'residential',
+          ledColor: 0xf97316, // Warm Terracotta / Copper
+          title: '1. Pod Roca — Residencial (X = -144m)',
+          desc: 'Cimentación mediante micropilotes profundos anclados al lecho rocoso y bóveda técnica excavada. 200 viviendas con rampa exterior soleada.'
+        },
+        {
+          key: 'sand',
+          x: -48,
+          type: 'services',
+          ledColor: 0xfacc15, // Solar Gold / Amber
+          title: '2. Pod Arena — Servicios & Educación (X = -48m)',
+          desc: 'Gran losa flotante sobre dunas desérticas. 3 niveles de garaje/logística en base + escuelas, comercio, clínica y ocio en espiral.'
+        },
+        {
+          key: 'lake',
+          x: 48,
+          type: 'residential',
+          ledColor: 0x10b981, // Emerald Green
+          title: '3. Pod Lago — Residencial Lacustre (X = +48m)',
+          desc: 'Sustentado sobre pilotes lacustres en agua dulce con cámara técnica semisumergida y disipación térmica geotérmica.'
+        },
+        {
+          key: 'sea',
+          x: 144,
+          type: 'services',
+          ledColor: 0x06b6d4, // Oceanic Cyan
+          title: '4. Pod Mar — Plataforma & Desalinizadora (X = +144m)',
+          desc: 'Pilotes oceánicos reforzados contra el oleaje marino. Planta desalinizadora integrada que abastece a toda la red por conductos subterráneos.'
+        }
+      ];
+
+      // =========================================================================
+      // 3. CONTINUOUS 4-BIOME TERRAIN (X = -250m to +250m: ROCK -> SAND -> LAKE -> SEA)
+      // =========================================================================
+      const terrainGeo = new THREE.PlaneGeometry(500, 220, 150, 64);
+      terrainGeo.rotateX(-Math.PI / 2);
+
+      const tPos = terrainGeo.attributes.position;
+      const tColors = [];
+      const cRock = new THREE.Color(0x57534e);
+      const cSand = new THREE.Color(0xd97706);
+      const cLake = new THREE.Color(0x0f766e);
+      const cSea = new THREE.Color(0x082f49);
+      const tmpC = new THREE.Color();
+
+      for (let i = 0; i < tPos.count; i++) {
+        const vx = tPos.getX(i);
+        const vz = tPos.getZ(i);
+        let vy = 0;
+
+        // Smooth flat pad under each pod center
+        const dPod = Math.min(
+          Math.hypot(vx + 144, vz),
+          Math.hypot(vx + 48, vz),
+          Math.hypot(vx - 48, vz),
+          Math.hypot(vx - 144, vz)
+        );
+        const padMask = THREE.MathUtils.smoothstep(dPod, 45, 62);
+
+        if (vx < -96) {
+          // Rock cliff & bedrock (-250 to -96)
+          const cliffFactor = THREE.MathUtils.clamp((-96 - vx) / 130, 0, 1);
+          const crags = (Math.sin(vx * 0.08) * Math.cos(vz * 0.07) + Math.sin(vx * 0.18 + vz * 0.13) * 0.55) * 11.5 * cliffFactor;
+          vy = crags * padMask - 0.3;
+          tmpC.copy(cRock).lerp(new THREE.Color(0x78716c), (Math.sin(vx * 0.12) + 1) * 0.35);
+        } else if (vx < 0) {
+          // Desert sand dunes (-96 to 0)
+          const dunes = (Math.sin(vx * 0.065 + vz * 0.04) * 3.6 + Math.cos(vz * 0.085) * 1.7) * padMask;
+          vy = dunes - 0.25;
+          tmpC.copy(cRock).lerp(cSand, THREE.MathUtils.smoothstep(vx, -104, -84));
+        } else if (vx < 96) {
+          // Freshwater lake basin (0 to +96)
+          const basin = Math.sin((vx / 96) * Math.PI);
+          vy = -0.6 - basin * 5.8;
+          tmpC.copy(cSand).lerp(cLake, THREE.MathUtils.smoothstep(vx, -6, 12));
+        } else {
+          // Ocean seabed (+96 to +250)
+          const depth = THREE.MathUtils.clamp((vx - 96) / 130, 0, 1);
+          vy = -3.2 - depth * 11.5;
+          tmpC.copy(cLake).lerp(cSea, THREE.MathUtils.smoothstep(vx, 90, 108));
+        }
+
+        tPos.setY(i, vy);
+        tColors.push(tmpC.r, tmpC.g, tmpC.b);
+      }
+
+      terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(tColors, 3));
+      terrainGeo.computeVertexNormals();
+
+      const terrainMesh = new THREE.Mesh(
+        terrainGeo,
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.05, clippingPlanes: clipList })
+      );
+      scene.add(terrainMesh);
+
+      // Freshwater Lake Surface (Biome 3)
+      const lakeSurface = new THREE.Mesh(
+        new THREE.PlaneGeometry(100, 218, 20, 20).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({
+          color: 0x14b8a6, transparent: true, opacity: 0.74, roughness: 0.12, metalness: 0.25, clippingPlanes: clipList
+        })
+      );
+      lakeSurface.position.set(48, -0.45, 0);
+      scene.add(lakeSurface);
+
+      // Animated Ocean Surface (Biome 4)
+      const oceanGeo = new THREE.PlaneGeometry(158, 218, 52, 36);
+      oceanGeo.rotateX(-Math.PI / 2);
+      const oceanMesh = new THREE.Mesh(
+        oceanGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0x0284c7, transparent: true, opacity: 0.84, roughness: 0.18, metalness: 0.35, clippingPlanes: clipList
+        })
+      );
+      oceanMesh.position.set(173, -0.6, 0);
+      scene.add(oceanMesh);
+
+      // Glowing Subterranean Water & Energy Conduit linking all 4 Pods
+      const conduitMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, metalness: 0.5, roughness: 0.2, clippingPlanes: clipList
+      });
+      const mainConduit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 294, 16), conduitMat);
+      mainConduit.rotation.z = Math.PI / 2;
+      mainConduit.position.set(0, -4.6, 0);
+      scene.add(mainConduit);
+
+      const energyConduit = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 0.65, 294, 12),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.85, clippingPlanes: clipList })
+      );
+      energyConduit.rotation.z = Math.PI / 2;
+      energyConduit.position.set(0, -4.6, 3.2);
+      scene.add(energyConduit);
+
+      // =========================================================================
+      // 4. SHARED ARCHITECTURAL MATERIALS
+      // =========================================================================
+      const matConcrete = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65, clippingPlanes: clipList });
+      const matDarkSlab = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, clippingPlanes: clipList });
+      const matWarmInterior = new THREE.MeshStandardMaterial({
+        color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.55, roughness: 0.4, clippingPlanes: clipList
+      });
+      const matGrass = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.85, clippingPlanes: clipList });
+      const matFoliage = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8, clippingPlanes: clipList });
+      const matTrunk = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.9, clippingPlanes: clipList });
+      const matEtfe = new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe, transparent: true, opacity: 0.20, roughness: 0.1, metalness: 0.05,
+        side: THREE.DoubleSide, depthWrite: false, clippingPlanes: clipList
+      });
+      const matSolarPanel = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a, emissive: 0x1d4ed8, emissiveIntensity: 0.22, metalness: 0.75, roughness: 0.25,
+        side: THREE.DoubleSide, clippingPlanes: clipList
+      });
+
+      // =========================================================================
+      // 5. INSTANCED COLLECTIONS FOR HIGH PERFORMANCE (TREES, WALLS, LED RIBS)
+      // =========================================================================
+      const POLY_PALETTE = [
+        0xe11d48, // Coral / Crimson
+        0xd97706, // Saffron / Ochre
+        0x0284c7, // Cobalt Blue
+        0x0d9488, // Turquoise
+        0x16a34a, // Emerald
+        0xea580c  // Terracotta
+      ];
+
+      const wallTransforms = []; // { podX, closedPos, openPos, rotY, colorHex }
+      const treeTransforms = []; // { x, y, z, scale }
+      const ledRibEntries = [];  // { mesh, biomeIdx, phase, isUpDown }
+
+      const shellGroups = [];
+      const waterGroups = [];
+      const ledGroups = [];
+      const waterParticles = [];
+      const koiFish = [];
+      let aiPanelsMesh = null;
+      let faultPanelIndex = -1;
+
+      // Helper: Ovoid Shell Geometry (R = 48m, H = 48m)
+      function buildOvoidGeo() {
+        const geo = new THREE.SphereGeometry(1, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.5);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const nx = pos.getX(i);
+          const ny = pos.getY(i);
+          const nz = pos.getZ(i);
+          const horiz = Math.hypot(nx, nz);
+          const ang = Math.atan2(nz, nx);
+          const profile = horiz * (1 + 0.12 * Math.sin(ny * Math.PI));
+          const r = Math.min(1.0, profile) * M.POD_R;
+          pos.setXYZ(i, Math.cos(ang) * r, ny * M.POD_H, Math.sin(ang) * r);
+        }
+        geo.computeVertexNormals();
+        return geo;
+      }
+      const ovoidGeo = buildOvoidGeo();
+
+      // =========================================================================
+      // 6. BUILD EACH POD WITH BIOME FOUNDATION, OUTWARD RAMP & LED STRUCTURE
+      // =========================================================================
+      BIOMES.forEach((b, bIdx) => {
+        const podRoot = new THREE.Group();
+        podRoot.position.set(b.x, 0, 0);
+        scene.add(podRoot);
+
+        const isService = b.type === 'services';
+        const garageLevels = isService ? 3 : 2;
+        const rampStartY = garageLevels * M.FLOOR_H; // +6.4m Res, +9.6m Srv
+
+        // -------------------------------------------------------------------
+        // A. BIOME-SPECIFIC FOUNDATIONS
+        // -------------------------------------------------------------------
+        if (b.key === 'rock') {
+          // Deep micropiles into bedrock + subterranean thermal vault
+          const vault = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, 6.5, 36), matDarkSlab);
+          vault.position.y = -3.25;
+          podRoot.add(vault);
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2;
+            const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 13, 10), matConcrete);
+            pile.position.set(Math.cos(a) * 41, -6.5, Math.sin(a) * 41);
+            podRoot.add(pile);
+          }
+        } else if (b.key === 'sand') {
+          // Wide floating concrete raft foundation over desert sand
+          const raft = new THREE.Mesh(new THREE.CylinderGeometry(48.2, 49.2, 2.6, 48), matDarkSlab);
+          raft.position.y = -1.3;
+          podRoot.add(raft);
+        } else if (b.key === 'lake') {
+          // Lacustrine piles + partially submerged technical chamber
+          const chamber = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 5.8, 36), matDarkSlab);
+          chamber.position.y = -2.9;
+          podRoot.add(chamber);
+          for (let i = 0; i < 20; i++) {
+            const a = (i / 20) * Math.PI * 2;
+            const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 10, 10), matConcrete);
+            pile.position.set(Math.cos(a) * 42.5, -5.0, Math.sin(a) * 42.5);
+            podRoot.add(pile);
+          }
+        } else if (b.key === 'sea') {
+          // Marine reinforced platform legs + subsea desalination plant
+          const deck = new THREE.Mesh(new THREE.CylinderGeometry(48.0, 48.0, 2.4, 48), matDarkSlab);
+          deck.position.y = -0.8;
+          podRoot.add(deck);
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 16, 12), matDarkSlab);
+            leg.position.set(Math.cos(a) * 43.5, -8.5, Math.sin(a) * 43.5);
+            podRoot.add(leg);
+          }
+          const desalUnit = new THREE.Mesh(
+            new THREE.CylinderGeometry(15, 15, 5.2, 28),
+            new THREE.MeshStandardMaterial({
+              color: 0x06b6d4, emissive: 0x0284c7, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.25, clippingPlanes: clipList
+            })
+          );
+          desalUnit.position.y = -4.6;
+          podRoot.add(desalUnit);
+        }
+
+        // -------------------------------------------------------------------
+        // B. DIRECT STREET-LEVEL GARAGES (2 levels Res / 3 levels Srv)
+        // -------------------------------------------------------------------
+        for (let g = 0; g < garageLevels; g++) {
+          const gy = g * M.FLOOR_H;
+          const slab = new THREE.Mesh(new THREE.RingGeometry(M.LAKE_R + 1.5, 44.5, 48), matDarkSlab);
+          slab.rotation.x = -Math.PI / 2;
+          slab.position.y = gy + 0.15;
+          podRoot.add(slab);
+
+          for (let c = 0; c < 20; c++) {
+            const a = (c / 20) * Math.PI * 2;
+            const col = new THREE.Mesh(new THREE.BoxGeometry(0.85, M.FLOOR_H, 0.85), matConcrete);
+            col.position.set(Math.cos(a) * 44.0, gy + M.FLOOR_H / 2, Math.sin(a) * 44.0);
+            podRoot.add(col);
+          }
+        }
+
+        // -------------------------------------------------------------------
+        // C. CENTRAL BIO-POLISHING POND (Ø 38m) WITH KOI CARP, TURTLES & CASCADE
+        // -------------------------------------------------------------------
+        const pondRim = new THREE.Mesh(new THREE.RingGeometry(M.LAKE_R - 0.4, M.LAKE_R + 1.5, 44), matConcrete);
+        pondRim.rotation.x = -Math.PI / 2;
+        pondRim.position.y = 0.28;
+        podRoot.add(pondRim);
+
+        const pondWater = new THREE.Mesh(
+          new THREE.CircleGeometry(M.LAKE_R, 44),
+          new THREE.MeshStandardMaterial({
+            color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 0.2, roughness: 0.12, metalness: 0.25, clippingPlanes: clipList
+          })
+        );
+        pondWater.rotation.x = -Math.PI / 2;
+        pondWater.position.y = 0.22;
+        podRoot.add(pondWater);
+
+        const fountain = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.6, 2.4, 20), matConcrete);
+        fountain.position.y = 1.2;
+        podRoot.add(fountain);
+
+        // Koi Carp & Turtles
+        for (let f = 0; f < 10; f++) {
+          const isTurtle = f >= 8;
+          const creature = isTurtle
+            ? new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: 0x365314, clippingPlanes: clipList }))
+            : new THREE.Mesh(
+                new THREE.ConeGeometry(0.24, 0.9, 8),
+                new THREE.MeshStandardMaterial({ color: f % 2 === 0 ? 0xf97316 : 0xffffff, clippingPlanes: clipList })
+              );
+          if (isTurtle) creature.scale.set(1.25, 0.45, 1.0);
+          else creature.rotation.z = Math.PI / 2;
+
+          const r = 5.2 + (f % 4) * 2.8;
+          const ang = (f / 10) * Math.PI * 2;
+          creature.position.set(Math.cos(ang) * r, 0.30, Math.sin(ang) * r);
+          podRoot.add(creature);
+          koiFish.push({ mesh: creature, r, ang, speed: (0.35 + (f % 3) * 0.1) * (f % 2 === 0 ? 1 : -1) });
+        }
+
+        // -------------------------------------------------------------------
+        // D. OUTWARD-TERRACED SPIRAL RAMP ("CASCADA VERDE") + POLYCHROMATIC WALLS
+        // -------------------------------------------------------------------
+        const ledPodGroup = new THREE.Group();
+        podRoot.add(ledPodGroup);
+        ledGroups.push(ledPodGroup);
+
+        const totalSegs = M.TURNS * 40; // 40 units per turn * 5 turns = 200 units per pod!
+        const totalRise = M.TURNS * M.FLOOR_H; // +16m
+
+        const ledStripMat = new THREE.MeshStandardMaterial({
+          color: b.ledColor,
+          emissive: b.ledColor,
+          emissiveIntensity: 1.4,
+          roughness: 0.2,
+          clippingPlanes: clipList
+        });
+
+        for (let s = 0; s < totalSegs; s++) {
+          const t0 = s / totalSegs;
+          const t1 = (s + 1) / totalSegs;
+          const tMid = (t0 + t1) * 0.5;
+          const a0 = t0 * M.TURNS * Math.PI * 2;
+          const a1 = t1 * M.TURNS * Math.PI * 2;
+          const aMid = (a0 + a1) * 0.5;
+          const yMid = rampStartY + tMid * totalRise;
+
+          // Step inward from Ø88m (R=44m) at base to Ø60m (R=30m) at top -> direct sunlight on every turn!
+          const rampOuterR = 44.0 - tMid * 14.0;
+          const rampInnerR = rampOuterR - M.RAMP_W;
+          const unitInnerR = Math.max(M.LAKE_R + 1.0, rampInnerR - 9.2);
+
+          const dAng = a1 - a0;
+          const rampMidR = (rampInnerR + rampOuterR) * 0.5;
+          const segLen = rampMidR * dAng * 1.06;
+
+          // 1. Outward Spiral Green Boulevard Slab (8m wide)
+          const rampSlab = new THREE.Mesh(new THREE.BoxGeometry(M.RAMP_W, 0.42, segLen), matConcrete);
+          rampSlab.position.set(Math.cos(aMid) * rampMidR, yMid, Math.sin(aMid) * rampMidR);
+          rampSlab.rotation.y = -aMid;
+          podRoot.add(rampSlab);
+
+          // LED Up-light & Down-light edge strip along spiral ramp
+          const rampLed = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.52, segLen * 1.02), ledStripMat);
+          rampLed.position.set(Math.cos(aMid) * (rampOuterR - 0.1), yMid, Math.sin(aMid) * (rampOuterR - 0.1));
+          rampLed.rotation.y = -aMid;
+          ledPodGroup.add(rampLed);
+          ledRibEntries.push({ mesh: rampLed, biomeIdx: bIdx, phase: tMid * 6.28 });
+
+          // 2. Planter bed on outer sunny edge (4.2m wide)
+          const planter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.68, segLen), matGrass);
+          planter.position.set(Math.cos(aMid) * (rampOuterR - 2.1), yMid + 0.42, Math.sin(aMid) * (rampOuterR - 2.1));
+          planter.rotation.y = -aMid;
+          podRoot.add(planter);
+
+          // Register instanced tree positions every 3 segments
+          if (s % 3 === 0) {
+            treeTransforms.push({
+              x: b.x + Math.cos(aMid) * (rampOuterR - 2.0),
+              y: yMid + 0.72,
+              z: Math.sin(aMid) * (rampOuterR - 2.0),
+              scale: s % 6 === 0 ? 1.25 : 0.92
+            });
+          }
+
+          // 3. Inner Housing / Service Unit Core (with warm glowing interior)
+          const uDepth = Math.max(6.2, rampInnerR - unitInnerR);
+          const uMidR = (unitInnerR + rampInnerR) * 0.5;
+          const uLen = uMidR * dAng * 1.04;
+
+          // Structural party walls & slab
+          const unitCeiling = new THREE.Mesh(new THREE.BoxGeometry(uDepth, 0.35, uLen), matConcrete);
+          unitCeiling.position.set(Math.cos(aMid) * uMidR, yMid + M.FLOOR_H - 0.18, Math.sin(aMid) * uMidR);
+          unitCeiling.rotation.y = -aMid;
+          podRoot.add(unitCeiling);
+
+          // Warm lit interior core visible when polychromatic walls slide open
+          const interiorCore = new THREE.Mesh(new THREE.BoxGeometry(uDepth - 0.6, M.FLOOR_H - 0.45, uLen * 0.92), matWarmInterior);
+          interiorCore.position.set(Math.cos(aMid) * uMidR, yMid + M.FLOOR_H / 2, Math.sin(aMid) * uMidR);
+          interiorCore.rotation.y = -aMid;
+          podRoot.add(interiorCore);
+
+          // 4. Polychromatic Sliding Wall Modules (1.2m - 1.5m wide) replacing classic doors/windows
+          const tangentDir = new THREE.Vector3(-Math.sin(aMid), 0, Math.cos(aMid));
+          const facadeR = rampInnerR + 0.08;
+          const baseWallPos = new THREE.Vector3(
+            b.x + Math.cos(aMid) * facadeR,
+            yMid + M.WALL_H / 2 + 0.22,
+            Math.sin(aMid) * facadeR
+          );
+
+          // Two sliding panels per unit facade (left & right tracks)
+          [-0.85, 0.85].forEach((offsetSign, pIdx) => {
+            const closedPos = baseWallPos.clone().addScaledVector(tangentDir, offsetSign * 0.82);
+            const openPos = baseWallPos.clone().addScaledVector(tangentDir, offsetSign * 2.15);
+            const colHex = POLY_PALETTE[(s + pIdx * 2 + bIdx) % POLY_PALETTE.length];
+            wallTransforms.push({
+              closedPos,
+              openPos,
+              rotY: -aMid,
+              colorHex: colHex
+            });
+          });
+        }
+
+        // -------------------------------------------------------------------
+        // E. STRUCTURAL LED DIAGRID RIBS (FLOOR-TO-CEILING & CEILING-TO-FLOOR)
+        // -------------------------------------------------------------------
+        const numRibs = 18;
+        for (let r = 0; r < numRibs; r++) {
+          const baseAng = (r / numRibs) * Math.PI * 2;
+          const ptsUp = [];
+          const ptsDown = [];
+          const steps = 20;
+          for (let k = 0; k <= steps; k++) {
+            const ny = k / steps;
+            const profile = Math.sin((1 - ny) * Math.PI * 0.5) * (1 + 0.12 * Math.sin(ny * Math.PI));
+            const rad = Math.min(1.0, profile) * (M.POD_R - 0.15);
+            const twist = ny * 0.65;
+            ptsUp.push(new THREE.Vector3(Math.cos(baseAng + twist) * rad, ny * M.POD_H, Math.sin(baseAng + twist) * rad));
+            ptsDown.push(new THREE.Vector3(Math.cos(baseAng - twist) * rad, ny * M.POD_H, Math.sin(baseAng - twist) * rad));
+          }
+
+          [ptsUp, ptsDown].forEach((pts, dirIdx) => {
+            const curve = new THREE.CatmullRomCurve3(pts);
+            const tubeGeo = new THREE.TubeGeometry(curve, 22, 0.24, 6, false);
+            const ribMesh = new THREE.Mesh(tubeGeo, ledStripMat);
+            ledPodGroup.add(ribMesh);
+            ledRibEntries.push({ mesh: ribMesh, biomeIdx: bIdx, phase: r * 0.4 + dirIdx * 1.5 });
+          });
+        }
+
+        // Up-light floor rings & Down-light apex ring
+        const floorLedRing = new THREE.Mesh(new THREE.TorusGeometry(47.6, 0.35, 8, 48).rotateX(Math.PI / 2), ledStripMat);
+        floorLedRing.position.y = 0.35;
+        ledPodGroup.add(floorLedRing);
+
+        const apexLedRing = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.35, 8, 32).rotateX(Math.PI / 2), ledStripMat);
+        apexLedRing.position.y = 47.4;
+        ledPodGroup.add(apexLedRing);
+
+        // -------------------------------------------------------------------
+        // F. CLOSED WATER CYCLE (SUBSOIL -> 48m APEX -> SHELL -> LAKE -> RAMP)
+        // -------------------------------------------------------------------
+        const wGroup = new THREE.Group();
+        podRoot.add(wGroup);
+        waterGroups.push(wGroup);
+
+        const riserPipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.45, 52, 12),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, transparent: true, opacity: 0.6, clippingPlanes: clipList
+          })
+        );
+        riserPipe.position.y = 22;
+        wGroup.add(riserPipe);
+
+        const dropGeo = new THREE.SphereGeometry(0.44, 8, 8);
+        const dropMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+        for (let d = 0; d < 26; d++) {
+          const drop = new THREE.Mesh(dropGeo, dropMat);
+          wGroup.add(drop);
+          waterParticles.push({
+            mesh: drop,
+            phase: d / 26,
+            angle: (d * 2.39996) % (Math.PI * 2)
+          });
+        }
+
+        // -------------------------------------------------------------------
+        // G. TRANSLUCENT ETFE SHELL + SOLAR APEX CAP
+        // -------------------------------------------------------------------
+        const sGroup = new THREE.Group();
+        podRoot.add(sGroup);
+        shellGroups.push(sGroup);
+
+        sGroup.add(new THREE.Mesh(ovoidGeo, matEtfe));
+
+        const solarCap = new THREE.Mesh(
+          new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.23),
+          matSolarPanel
+        );
+        solarCap.scale.set(47.3, 48.05, 47.3);
+        sGroup.add(solarCap);
+      });
+
+      // =========================================================================
+      // 7. TANGENTIAL INTERSECTIONS WITH OPEN LATERAL PASSAGEWAYS ("HUECOS LATERALES")
+      // =========================================================================
+      [-96, 0, 96].forEach((tx, idx) => {
+        const bColor = BIOMES[idx].ledColor;
+        const archLedMat = new THREE.MeshStandardMaterial({
+          color: bColor, emissive: bColor, emissiveIntensity: 1.35, clippingPlanes: clipList
+        });
+
+        // Tension ETFE canopy bridging the tangent valley
+        const canopy = new THREE.Mesh(
+          new THREE.CylinderGeometry(18, 22, 24, 24, 1, true, 0, Math.PI),
+          matEtfe
+        );
+        canopy.scale.set(0.75, 1.0, 1.5);
+        canopy.position.set(tx, 14, 0);
+        scene.add(canopy);
+
+        // Open Lateral Passageway Arches (Huecos laterales panorámicos)
+        [-18, 18].forEach((zOff) => {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(11, 0.35, 8, 28, Math.PI), archLedMat);
+          arch.position.set(tx, 0.3, zOff);
+          scene.add(arch);
+        });
+
+        // Plaza floor between tangent pods
+        const plaza = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 0.45, 24), matConcrete);
+        plaza.scale.set(0.75, 1, 1.6);
+        plaza.position.set(tx, 0.2, 0);
+        scene.add(plaza);
+
+        // Add trees in tangent plaza
+        treeTransforms.push({ x: tx, y: 0.4, z: -13, scale: 1.15 });
+        treeTransforms.push({ x: tx, y: 0.4, z: 13, scale: 1.15 });
+      });
+
+      // =========================================================================
+      // 8. INSTANCED MESHES: POLYCHROMATIC SLIDING WALLS, TREES & AI SOLAR PANELS
+      // =========================================================================
+      // A. Instanced Polychromatic Sliding Walls (1.45m wide x 2.35m high)
+      const wallGeo = new THREE.BoxGeometry(0.18, M.WALL_H, M.WALL_W);
+      const wallMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.15, clippingPlanes: clipList });
+      const instancedWalls = new THREE.InstancedMesh(wallGeo, wallMat, wallTransforms.length);
+      const dummy = new THREE.Object3D();
+      const cObj = new THREE.Color();
+
+      wallTransforms.forEach((wt, i) => {
+        cObj.setHex(wt.colorHex);
+        instancedWalls.setColorAt(i, cObj);
+      });
+      if (instancedWalls.instanceColor) instancedWalls.instanceColor.needsUpdate = true;
+      scene.add(instancedWalls);
+
+      function updateSlidingWalls(openRatio) {
+        wallTransforms.forEach((wt, i) => {
+          dummy.position.lerpVectors(wt.closedPos, wt.openPos, openRatio);
+          dummy.rotation.set(0, wt.rotY, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          instancedWalls.setMatrixAt(i, dummy.matrix);
+        });
+        instancedWalls.instanceMatrix.needsUpdate = true;
+      }
+      updateSlidingWalls(0.65);
+
+      // B. Instanced Trees (Trunks + Foliage Crowns)
+      const instancedTrunks = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.16, 0.26, 1.7, 7),
+        matTrunk,
+        treeTransforms.length
+      );
+      const instancedCrowns = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(1.35, 1),
+        matFoliage,
+        treeTransforms.length
+      );
+      treeTransforms.forEach((tt, i) => {
+        dummy.position.set(tt.x, tt.y + 0.85 * tt.scale, tt.z);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.setScalar(tt.scale);
+        dummy.updateMatrix();
+        instancedTrunks.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(tt.x, tt.y + 2.4 * tt.scale, tt.z);
+        dummy.scale.setScalar(tt.scale);
+        dummy.updateMatrix();
+        instancedCrowns.setMatrixAt(i, dummy.matrix);
+      });
+      scene.add(instancedTrunks);
+      scene.add(instancedCrowns);
+
+      // C. Instanced AI Triangular Ventilation/Solar Panels around Pod 1 & 2
+      const triGeo = new THREE.CylinderGeometry(2.4, 2.4, 0.16, 3);
+      triGeo.rotateX(Math.PI / 2);
+      const triMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.25, clippingPlanes: clipList
+      });
+      const panelData = [];
+      BIOMES.forEach((b) => {
+        for (let ring = 0; ring < 3; ring++) {
+          const ny = 0.28 + ring * 0.22;
+          const profile = Math.sin((1 - ny) * Math.PI * 0.5) * (1 + 0.12 * Math.sin(ny * Math.PI));
+          const rad = Math.min(1.0, profile) * (M.POD_R + 0.15);
+          const count = 16;
+          for (let k = 0; k < count; k++) {
+            const ang = (k / count) * Math.PI * 2 + ring * 0.2;
+            panelData.push({
+              pos: new THREE.Vector3(b.x + Math.cos(ang) * rad, ny * M.POD_H, Math.sin(ang) * rad),
+              ang,
+              tilt: 0.25,
+              baseColor: 0x0284c7
+            });
+          }
+        }
+      });
+
+      aiPanelsMesh = new THREE.InstancedMesh(triGeo, triMat, panelData.length);
+      panelData.forEach((pd, i) => {
+        dummy.position.copy(pd.pos);
+        dummy.rotation.set(0, -pd.ang + Math.PI / 2, 0);
+        dummy.rotateX(pd.tilt);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        aiPanelsMesh.setMatrixAt(i, dummy.matrix);
+        cObj.setHex(pd.baseColor);
+        aiPanelsMesh.setColorAt(i, cObj);
+      });
+      if (aiPanelsMesh.instanceColor) aiPanelsMesh.instanceColor.needsUpdate = true;
+      scene.add(aiPanelsMesh);
+
+      // 1.75m Human Scale Reference Figure on Pod 1 Outward Ramp
+      const humanFigure = new THREE.Group();
+      const hTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.15, 10), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+      hTorso.position.y = 0.85;
+      humanFigure.add(hTorso);
+      const hHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfde68a }));
+      hHead.position.y = 1.60;
+      humanFigure.add(hHead);
+      humanFigure.position.set(-144 + 34.8, 6.62, 0.8);
+      scene.add(humanFigure);
+
+      // =========================================================================
+      // 9. PROJECTED 3D METRIC LABELS
+      // =========================================================================
+      const labelsLayer = document.getElementById('labels-layer');
+      const anchors = [
+        { pos: new THREE.Vector3(-144, 51, 0), html: '1. Roca <span>Micropilotes</span>' },
+        { pos: new THREE.Vector3(-48, 51, 0), html: '2. Arena <span>Losa Flotante</span>' },
+        { pos: new THREE.Vector3(48, 51, 0), html: '3. Lago <span>Pilotes Lacustres</span>' },
+        { pos: new THREE.Vector3(144, 51, 0), html: '4. Mar <span>Desalinizadora</span>' },
+        { pos: new THREE.Vector3(0, 27, 0), html: 'Hueco Tangente <span>Plaza Climatizada</span>' },
+        { pos: new THREE.Vector3(-144 + 34.8, 9.2, 0.8), html: 'Escala <span>1.75m</span> • Muros <span>1.5m</span>' }
+      ];
+      const tagEls = anchors.map((a) => {
+        const el = document.createElement('div');
+        el.className = 'tag-3d';
+        el.innerHTML = a.html;
+        labelsLayer.appendChild(el);
+        return { el, pos: a.pos };
+      });
+
+      // =========================================================================
+      // 10. CAMERA CONTROLS & INTERACTIVE HUD LOGIC
+      // =========================================================================
+      let camMode = 'orbit';
+      const orbit = {
+        target: new THREE.Vector3(0, 18, 0),
+        goalTarget: new THREE.Vector3(0, 18, 0),
+        radius: 340,
+        goalRadius: 340,
+        theta: 0.0,
+        phi: 1.14
+      };
+      const walk = {
+        pos: new THREE.Vector3(-144 + 36.2, 6.62 + 1.70, 3.8),
+        yaw: 0.15,
+        pitch: 0.02,
+        keys: {}
+      };
+
+      function setCameraPreset(viewKey) {
+        document.querySelectorAll('.view-btn').forEach((btn) => {
+          const active = btn.dataset.view === viewKey;
+          btn.className = active
+            ? 'view-btn bg-sky-600 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition'
+            : 'view-btn bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-2.5 py-1.5 rounded-xl transition';
+        });
+
+        const titleEl = document.getElementById('info-title');
+        const descEl = document.getElementById('info-desc');
+        const walkHud = document.getElementById('walk-hud');
+        const metricsBadge = document.getElementById('metrics-badge');
+
+        if (viewKey === 'walk') {
+          camMode = 'walk';
+          walkHud.classList.remove('hidden');
+          metricsBadge.classList.add('hidden');
+          walk.pos.set(-144 + 36.2, 6.62 + 1.70, 3.8);
+          walk.yaw = 0.18;
+          walk.pitch = 0.04;
+          titleEl.textContent = '🚶 Paseo a Escala Humana (Ojo 1.70 m)';
+          descEl.textContent = 'Caminas sobre la rampa exterior aterrazada junto al avatar de 1.75m, árboles en jardineras y muros deslizantes policromáticos de 1.5m.';
+          return;
+        }
+
+        camMode = 'orbit';
+        walkHud.classList.add('hidden');
+        metricsBadge.classList.remove('hidden');
+
+        if (viewKey === 'overview') {
+          orbit.goalTarget.set(0, 18, 0);
+          orbit.goalRadius = 345;
+          orbit.theta = 0.0;
+          orbit.phi = 1.14;
+          titleEl.textContent = 'Red de 4 Biomas en Transición Continua';
+          descEl.textContent = 'Crecimiento horizontal desde la base: Roca (micropilotes), Arena (losa flotante), Lago (pilotes lacustres) y Mar (desalinizadora + plataforma oceánica).';
+        } else if (viewKey === 'tangent') {
+          orbit.goalTarget.set(0, 14, 0);
+          orbit.goalRadius = 92;
+          orbit.theta = 0.0;
+          orbit.phi = 1.25;
+          titleEl.textContent = 'Hueco Lateral & Unión Tangente (X = 0m)';
+          descEl.textContent = 'Arcos LED laterales y membrana tensada ETFE que conectan tangencialmente los pods creando plazas públicas climatizadas.';
+        } else {
+          const b = BIOMES.find((item) => item.key === viewKey);
+          if (b) {
+            orbit.goalTarget.set(b.x, 18, 0);
+            orbit.goalRadius = 112;
+            orbit.theta = 0.22;
+            orbit.phi = 1.15;
+            titleEl.textContent = b.title;
+            descEl.textContent = b.desc;
+          }
+        }
+      }
+
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setCameraPreset(btn.dataset.view));
+      });
+
+      // Time of day & LED Lighting Controls
+      let currentTimeMode = 'night';
+      let currentLedPalette = 'biome';
+
+      function setTimeMode(modeKey) {
+        currentTimeMode = modeKey;
+        document.querySelectorAll('.time-btn').forEach((btn) => {
+          const active = btn.dataset.time === modeKey;
+          btn.className = active
+            ? 'time-btn bg-indigo-600 text-white py-1.5 px-2 rounded-xl border border-indigo-400/50 font-semibold transition'
+            : 'time-btn bg-slate-800 hover:bg-slate-700 text-slate-200 py-1.5 px-2 rounded-xl border border-slate-700 font-medium transition';
+        });
+
+        if (modeKey === 'day') {
+          scene.background.copy(skyColorDay);
+          scene.fog.color.copy(skyColorDay);
+          hemiLight.intensity = 1.15;
+          sunLight.intensity = 1.5;
+          sunLight.color.setHex(0xffffff);
+        } else if (modeKey === 'sunset') {
+          scene.background.copy(skyColorSunset);
+          scene.fog.color.copy(skyColorSunset);
+          hemiLight.intensity = 0.75;
+          sunLight.intensity = 1.1;
+          sunLight.color.setHex(0xfb923c);
+        } else {
+          scene.background.copy(skyColorNight);
+          scene.fog.color.copy(skyColorNight);
+          hemiLight.intensity = 0.48;
+          sunLight.intensity = 0.35;
+          sunLight.color.setHex(0x93c5fd);
+        }
+      }
+
+      document.querySelectorAll('.time-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTimeMode(btn.dataset.time));
+      });
+
+      document.getElementById('led-palette').addEventListener('change', (e) => {
+        currentLedPalette = e.target.value;
+      });
+
+      // Polychromatic Sliding Walls Slider & Toggle
+      const wallSlider = document.getElementById('wall-slider');
+      const wallLbl = document.getElementById('wall-state-lbl');
+      wallSlider.addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        wallLbl.textContent = val === 0 ? 'Cerrados 0%' : `Abiertos ${val}%`;
+        updateSlidingWalls(val / 100);
+      });
+
+      document.getElementById('btn-walls-toggle').addEventListener('click', () => {
+        const nextVal = Number(wallSlider.value) > 50 ? 0 : 100;
+        wallSlider.value = nextVal;
+        wallLbl.textContent = nextVal === 0 ? 'Cerrados 0%' : 'Abiertos 100%';
+        updateSlidingWalls(nextVal / 100);
+      });
+
+      // Cross-Section Clipping Slider
+      document.getElementById('slice-slider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        clipPlane.constant = 65 - (val / 100) * 67;
+        document.getElementById('slice-lbl').textContent = val === 0 ? 'Cerrado' : `Corte ${val}%`;
+      });
+
+      // Checkboxes
+      document.getElementById('chk-led').addEventListener('change', (e) => {
+        ledGroups.forEach((g) => { g.visible = e.target.checked; });
+      });
+      document.getElementById('chk-water').addEventListener('change', (e) => {
+        waterGroups.forEach((g) => { g.visible = e.target.checked; });
+      });
+      document.getElementById('chk-shell').addEventListener('change', (e) => {
+        shellGroups.forEach((g) => { g.visible = e.target.checked; });
+      });
+      document.getElementById('chk-labels').addEventListener('change', (e) => {
+        labelsLayer.style.display = e.target.checked ? 'block' : 'none';
+      });
+      document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+        document.getElementById('control-panel').classList.toggle('hidden');
+      });
+
+      // AI Panel Fault Simulation
+      document.getElementById('btn-ai-fault').addEventListener('click', () => {
+        // Restore previous fault
+        if (faultPanelIndex >= 0) {
+          cObj.setHex(0x0284c7);
+          aiPanelsMesh.setColorAt(faultPanelIndex, cObj);
+        }
+        faultPanelIndex = Math.floor(Math.random() * panelData.length);
+        // Highlight faulty panel in crimson and adjacent compensating panels in bright emerald
+        cObj.setHex(0xef4444);
+        aiPanelsMesh.setColorAt(faultPanelIndex, cObj);
+        const prevIdx = (faultPanelIndex - 1 + panelData.length) % panelData.length;
+        const nextIdx = (faultPanelIndex + 1) % panelData.length;
+        cObj.setHex(0x10b981);
+        aiPanelsMesh.setColorAt(prevIdx, cObj);
+        aiPanelsMesh.setColorAt(nextIdx, cObj);
+        aiPanelsMesh.instanceColor.needsUpdate = true;
+
+        // Open adjacent panels more to compensate airflow
+        [prevIdx, nextIdx].forEach((idx) => {
+          const pd = panelData[idx];
+          dummy.position.copy(pd.pos);
+          dummy.rotation.set(0, -pd.ang + Math.PI / 2, 0);
+          dummy.rotateX(0.75);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          aiPanelsMesh.setMatrixAt(idx, dummy.matrix);
+        });
+        aiPanelsMesh.instanceMatrix.needsUpdate = true;
+
+        document.getElementById('ai-status').innerHTML =
+          `<span class="text-rose-400 font-semibold">⚠️ Alerta IA:</span> Panel #${faultPanelIndex + 1} aislado. Triángulos vecinos ajustando ángulo (+45°) automáticamente.`;
+      });
+
+      // Mouse & Touch Orbit / Look Interaction
+      let isDragging = false;
+      let prevX = 0, prevY = 0;
+      const domEl = renderer.domElement;
+
+      domEl.addEventListener('mousedown', (e) => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+        if (camMode === 'orbit') {
+          orbit.theta -= dx * 0.006;
+          orbit.phi = THREE.MathUtils.clamp(orbit.phi - dy * 0.006, 0.2, 1.48);
+        } else {
+          walk.yaw -= dx * 0.004;
+          walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * 0.004, -1.2, 1.2);
+        }
+      });
+
+      domEl.addEventListener('wheel', (e) => {
+        if (camMode === 'orbit') {
+          orbit.goalRadius = THREE.MathUtils.clamp(orbit.goalRadius + e.deltaY * 0.18, 40, 560);
+        }
+      }, { passive: true });
+
+      domEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevX = e.touches[0].clientX;
+          prevY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      domEl.addEventListener('touchend', () => { isDragging = false; });
+      domEl.addEventListener('touchmove', (e) => {
+        if (!isDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - prevX;
+        const dy = e.touches[0].clientY - prevY;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+        if (camMode === 'orbit') {
+          orbit.theta -= dx * 0.007;
+          orbit.phi = THREE.MathUtils.clamp(orbit.phi - dy * 0.007, 0.2, 1.48);
+        } else {
+          walk.yaw -= dx * 0.005;
+          walk.pitch = THREE.MathUtils.clamp(walk.pitch - dy * 0.005, -1.2, 1.2);
+        }
+      }, { passive: true });
+
+      window.addEventListener('keydown', (e) => { walk.keys[e.key.toLowerCase()] = true; });
+      window.addEventListener('keyup', (e) => { walk.keys[e.key.toLowerCase()] = false; });
+
+      function bindTouchPad(id, key) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); walk.keys[key] = true; });
+        el.addEventListener('touchend', () => { walk.keys[key] = false; });
+      }
+      bindTouchPad('pad-up', 'w');
+      bindTouchPad('pad-down', 's');
+      bindTouchPad('pad-left', 'a');
+      bindTouchPad('pad-right', 'd');
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 11. ANIMATION LOOP (60 FPS)
+      // =========================================================================
+      const clock = new THREE.Clock();
+      const oceanPos = oceanGeo.attributes.position;
+      const projVec = new THREE.Vector3();
+      const dynColor = new THREE.Color();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.getElapsedTime();
+
+        // 1. Ocean Wave Animation (Biome 4)
+        for (let i = 0; i < oceanPos.count; i++) {
+          const ox = oceanPos.getX(i);
+          const oz = oceanPos.getZ(i);
+          oceanPos.setY(i, Math.sin(ox * 0.14 + t * 2.2) * 0.45 + Math.cos(oz * 0.16 + t * 1.7) * 0.35);
+        }
+        oceanPos.needsUpdate = true;
+
+        // 2. Structural LED Up-Lighting & Down-Lighting Color Palette Animation
+        const ledBoost = currentTimeMode === 'night' ? 1.55 : (currentTimeMode === 'sunset' ? 1.15 : 0.65);
+        ledRibEntries.forEach((entry) => {
+          const pulse = 0.85 + 0.25 * Math.sin(t * 2.2 + entry.phase);
+          if (currentLedPalette === 'biome') {
+            dynColor.setHex(BIOMES[entry.biomeIdx].ledColor);
+          } else if (currentLedPalette === 'aurora') {
+            dynColor.setHSL(0.42 + 0.08 * Math.sin(t * 0.8 + entry.phase), 0.9, 0.5);
+          } else if (currentLedPalette === 'amber') {
+            dynColor.setHSL(0.06 + 0.04 * Math.sin(t * 0.8 + entry.phase), 0.95, 0.52);
+          } else {
+            dynColor.setHSL((t * 0.12 + entry.biomeIdx * 0.22 + entry.phase * 0.05) % 1.0, 0.9, 0.55);
+          }
+          entry.mesh.material.color.copy(dynColor);
+          entry.mesh.material.emissive.copy(dynColor);
+          entry.mesh.material.emissiveIntensity = ledBoost * pulse;
+        });
+
+        // 3. Koi Carp & Turtles Swimming in Central Polishing Ponds
+        koiFish.forEach((k) => {
+          k.ang += k.speed * dt;
+          k.mesh.position.set(Math.cos(k.ang) * k.r, 0.30, Math.sin(k.ang) * k.r);
+          k.mesh.rotation.y = -k.ang + (k.speed > 0 ? Math.PI / 2 : -Math.PI / 2);
+        });
+
+        // 4. Closed Water Cycle Particles (Subsoil -> 48m Apex -> Shell -> Pond -> Ramp)
+        waterParticles.forEach((wp) => {
+          wp.phase = (wp.phase + dt * 0.18) % 1.0;
+          const p = wp.phase;
+          if (p < 0.30) {
+            const u = p / 0.30;
+            wp.mesh.position.set(0, -3 + u * 50.5, 0);
+          } else if (p < 0.68) {
+            const u = (p - 0.30) / 0.38;
+            const ny = 1.0 - u * 0.94;
+            const r = Math.sin(ny * Math.PI * 0.5) * 47.2;
+            wp.mesh.position.set(Math.cos(wp.angle) * r, ny * M.POD_H, Math.sin(wp.angle) * r);
+          } else {
+            const u = (p - 0.68) / 0.32;
+            const r = 4.0 + u * 34.0;
+            wp.mesh.position.set(Math.cos(wp.angle) * r, 1.5 + u * 15.0, Math.sin(wp.angle) * r);
+          }
+        });
+
+        // 5. Camera Update
+        if (camMode === 'orbit') {
+          orbit.target.lerp(orbit.goalTarget, 0.1);
+          orbit.radius += (orbit.goalRadius - orbit.radius) * 0.1;
+          camera.position.set(
+            orbit.target.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+            orbit.target.y + orbit.radius * Math.cos(orbit.phi),
+            orbit.target.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
+          );
+          camera.lookAt(orbit.target);
+        } else {
+          const spd = 14.5 * dt;
+          const fwd = new THREE.Vector3(-Math.sin(walk.yaw), 0, -Math.cos(walk.yaw));
+          const right = new THREE.Vector3(Math.cos(walk.yaw), 0, -Math.sin(walk.yaw));
+          if (walk.keys['w'] || walk.keys['arrowup']) walk.pos.addScaledVector(fwd, spd);
+          if (walk.keys['s'] || walk.keys['arrowdown']) walk.pos.addScaledVector(fwd, -spd);
+          if (walk.keys['d'] || walk.keys['arrowright']) walk.pos.addScaledVector(right, spd);
+          if (walk.keys['a'] || walk.keys['arrowleft']) walk.pos.addScaledVector(right, -spd);
+
+          camera.position.copy(walk.pos);
+          camera.lookAt(
+            walk.pos.x - Math.sin(walk.yaw) * Math.cos(walk.pitch),
+            walk.pos.y + Math.sin(walk.pitch),
+            walk.pos.z - Math.cos(walk.yaw) * Math.cos(walk.pitch)
+          );
+        }
+
+        // 6. Project 3D Metric Tags
+        tagEls.forEach((item) => {
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.opacity = '1';
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+          }
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    };
+  </script>
+</body>
+</html>
+```
