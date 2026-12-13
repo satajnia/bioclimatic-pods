@@ -1,2 +1,10 @@
-# bioclimatic-pods
- Roca, arena, lago, mar, cinentaciones adaptadas, garajes con una Salida desde el pod en casa novel, arquitectura biomimética aterrazada hacia el exterior: 200 viviendas por pod rodeando el lago central de carpas y rampa-bulevar helicoidal de 8 m con árboles y luz cenital directa.
+🌿 Biomimetic Pod Habitat Network
+​Ecosistema urbano modular, biomimético y autosuficiente a escala 1:1.
+Simulación arquitectónica interactiva en WebGL / Three.js que demuestra la viabilidad de un modelo urbano en red tangente adaptado a cuatro biomas extremos: Roca, Arena, Lago y Mar.
+​🎯 Visión del Proyecto
+​La arquitectura urbana convencional suele luchar contra el entorno natural mediante estructuras rígidas, altos costes de climatización y segregación funcional. El sistema Biomimetic Pod Habitat Network propone una alternativa inspirada en la estructura y fisiología de un bosque:
+​Resiliencia colectiva (Crecimiento horizontal en red tangente): En lugar de torres aisladas vulnerables al viento o al calor extremo, los módulos ovoides (Pods) se conectan tangencialmente desde la base. Esto protege los microclimas interiores y crea grandes plazas públicas climatizadas ("valles tangentes") con pasos laterales panorámicos.
+​Separación funcional mediante Binomios Mínimos: El crecimiento parte de una célula base compuesta por 1 Pod Residencial (tranquilidad acústica y residencial) + 1 Pod de Servicios (comercio, salud, educación, universidades, restaurantes y logística con mayor dotación de garajes en cota de calle).
+​Límite operativo estricto (\le 10\%): El diseño bioclimático cerrado y la gestión asistida por Inteligencia Artificial garantizan que el personal necesario para mantenimiento técnico, acuaponía, seguridad y gobernanza nunca supere el 10 % de la población del complejo.
+​📐 Especificaciones Técnicas y Escala Métrica (1 unidad = 1 metro)
+​Cada módulo comparte una envolvente estandarizada que optimiza la fabricación industrial y la eficiencia energética:
