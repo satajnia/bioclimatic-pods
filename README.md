@@ -1,4 +1,7 @@
 🌿 Biomimetic Pod Habitat Network
+
+🚀 [Ver en GitHub Pages](https://satajnia.github.io/bioclimatic-pods/)<img width="503" height="26" alt="image" src="https://github.com/user-attachments/assets/1ec2cf44-72cd-4394-be87-0b5cadb19a5f" />
+
 ​Ecosistema urbano modular, biomimético y autosuficiente a escala 1:1.
 Simulación arquitectónica interactiva en WebGL / Three.js que demuestra la viabilidad de un modelo urbano en red tangente adaptado a cuatro biomas extremos: Roca, Arena, Lago y Mar.
 ​🎯 Visión del Proyecto
